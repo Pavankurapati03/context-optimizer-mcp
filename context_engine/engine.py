@@ -14,7 +14,6 @@ def get_db_connection():
     conn.row_factory = sqlite3.Row
     return conn
 
-# --- TOKEN ESTIMATION ---
 
 def estimate_tokens(text: str) -> int:
     """Estimates the token count based on a 4-character per token approximation."""
@@ -22,18 +21,15 @@ def estimate_tokens(text: str) -> int:
         return 0
     return max(1, len(text) // 4)
 
-# --- CONTEXT RETRIEVAL ---
 
 def retrieve_context(query: str, project_id: str) -> Dict[str, Any]:
     """Retrieves relevant memory logs and discovery metadata for the given query and project."""
     conn = get_db_connection()
     cursor = conn.cursor()
     
-    # 1. Fetch memories from SQLite
     cursor.execute("SELECT * FROM memories WHERE project_id = ?", (project_id,))
     mem_rows = cursor.fetchall()
     
-    # 2. Fetch cached discovery metadata from SQLite
     cursor.execute("SELECT metadata FROM discovery_cache WHERE project_id = ?", (project_id,))
     disc_row = cursor.fetchone()
     conn.close()
@@ -55,28 +51,21 @@ def retrieve_context(query: str, project_id: str) -> Dict[str, Any]:
         
     discovery_metadata = json.loads(disc_row["metadata"]) if disc_row else {}
     
-    # Simple search on memories (TF-IDF fallback or substring match as query pre-filter)
-    # Let's use a basic substring/token overlap scoring for preliminary relevance
     query_words = set(query.lower().split())
     scored_memories = []
     for m in memories:
-        # compute simple overlap score
         text_content = f"{m['content']} {m['tags'] or ''} {m['reasoning'] or ''} {m['issue'] or ''}"
         words = set(text_content.lower().split())
         overlap = len(query_words.intersection(words))
         score = overlap / len(query_words) if query_words else 0.0
         scored_memories.append((m, score))
         
-    # Sort by overlap score descending
     scored_memories.sort(key=lambda x: x[1], reverse=True)
-    relevant_memories = [item[0] for item in scored_memories[:10]] # keep top 10
-    
-    # Extract matching code components from discovery metadata
+    relevant_memories = [item[0] for item in scored_memories[:10]] 
     relevant_code = []
     if discovery_metadata:
         files = discovery_metadata.get("files", {})
         for rel_path, file_info in files.items():
-            # Check if filename or contents match query keywords
             if any(word in rel_path.lower() for word in query_words):
                 relevant_code.append({
                     "file": rel_path,
@@ -84,7 +73,6 @@ def retrieve_context(query: str, project_id: str) -> Dict[str, Any]:
                     "details": f"File is part of the project structure. Extracted elements: {list(file_info.keys())}"
                 })
             
-            # Check for endpoint matches
             for ep in file_info.get("endpoints", []):
                 if any(word in ep["path"].lower() for word in query_words):
                     relevant_code.append({
@@ -93,7 +81,6 @@ def retrieve_context(query: str, project_id: str) -> Dict[str, Any]:
                         "details": f"API Endpoint: {ep['method']} {ep['path']}"
                     })
                     
-            # Check for TODO matches
             for td in file_info.get("todos", []):
                 if any(word in td["text"].lower() for word in query_words):
                     relevant_code.append({
@@ -106,19 +93,18 @@ def retrieve_context(query: str, project_id: str) -> Dict[str, Any]:
         "query": query,
         "project_id": project_id,
         "memories": relevant_memories,
-        "code_insights": relevant_code[:10] # limit to 10 insights
+        "code_insights": relevant_code[:10] 
     }
 
-# --- CONTEXT OPTIMIZATION ---
 
 def optimize_context(context: Dict[str, Any], max_tokens: int = 3000) -> Dict[str, Any]:
     """Prunes and ranks the context elements to stay within the token budget."""
     optimized_memories = []
     optimized_insights = []
     
-    current_tokens = estimate_tokens(context["query"]) + 100 # base prompt overhead
+    current_tokens = estimate_tokens(context["query"]) + 100 
     
-    # 1. Add memories within budget
+
     for mem in context["memories"]:
         mem_str = json.dumps(mem)
         mem_tokens = estimate_tokens(mem_str)
@@ -128,7 +114,6 @@ def optimize_context(context: Dict[str, Any], max_tokens: int = 3000) -> Dict[st
         else:
             break
             
-    # 2. Add code insights within remaining budget
     for insight in context["code_insights"]:
         insight_str = json.dumps(insight)
         insight_tokens = estimate_tokens(insight_str)
@@ -147,15 +132,12 @@ def optimize_context(context: Dict[str, Any], max_tokens: int = 3000) -> Dict[st
         "tokens_saved": estimate_tokens(json.dumps(context)) - current_tokens
     }
 
-# --- RESPONSE GENERATION ---
-
 def generate_response(query: str, optimized_context: Dict[str, Any]) -> Dict[str, Any]:
     """Generates the context-aware response using configured LLMs."""
     gemini_key = os.getenv("GEMINI_API_KEY")
     openai_key = os.getenv("OPENAI_API_KEY")
     anthropic_key = os.getenv("ANTHROPIC_API_KEY")
     
-    # Format the prompt
     context_str = json.dumps({
         "relevant_memories": optimized_context["memories"],
         "codebase_insights": optimized_context["code_insights"]
@@ -174,7 +156,6 @@ Provide a helpful, precise developer response. If you notice relevant past decis
 
     confidence_score = 0.5
     
-    # 1. Try Gemini
     if gemini_key:
         try:
             import google.generativeai as genai
@@ -194,7 +175,6 @@ Provide a helpful, precise developer response. If you notice relevant past decis
         except Exception as e:
             print(f"Gemini generation error: {e}")
             
-    # 2. Try OpenAI
     if openai_key:
         try:
             from openai import OpenAI
@@ -219,7 +199,6 @@ Provide a helpful, precise developer response. If you notice relevant past decis
         except Exception as e:
             print(f"OpenAI generation error: {e}")
             
-    # 3. Try Anthropic
     if anthropic_key:
         try:
             import anthropic
@@ -244,7 +223,6 @@ Provide a helpful, precise developer response. If you notice relevant past decis
         except Exception as e:
             print(f"Anthropic generation error: {e}")
             
-    # Fallback/Local Search Mock Mode
     fallback_response = (
         "### SYSTEM STATUS: Local-Only Mock Retrieval Mode\n"
         "*(No LLM API keys configured. Set GEMINI_API_KEY or OPENAI_API_KEY in `.env` to enable AI reasoning)*\n\n"

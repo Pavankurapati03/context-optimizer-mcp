@@ -36,7 +36,6 @@ def export_db(db_path: str, yaml_path: str):
     
     memories = []
     for r in rows:
-        # Load embedding JSON to Python list
         embedding_val = None
         if r['embedding']:
             try:
@@ -94,7 +93,6 @@ def import_db(db_path: str, yaml_path: str, merge: bool):
     memories = data['memories']
     print(f"Found {len(memories)} memories in YAML file.")
     
-    # Import memory server utilities dynamically to reuse deduplication
     sys.path.append(os.path.dirname(os.path.abspath(__file__)))
     from mcp_servers.memory_server import init_db, find_duplicate
     
@@ -130,10 +128,9 @@ def import_db(db_path: str, yaml_path: str, merge: bool):
         embedding_str = json.dumps(embedding) if embedding else None
         
         if merge:
-            # Check for duplicates using semantic/exact match
             dup_id = find_duplicate(project_id, type_, content, embedding)
             if dup_id:
-                # Update existing row
+               
                 cursor.execute("""
                     UPDATE memories SET 
                         timestamp = ?, last_validated = ?, tags = ?, reasoning = ?, alternatives = ?,
@@ -143,7 +140,7 @@ def import_db(db_path: str, yaml_path: str, merge: bool):
                 updated_count += 1
                 continue
                 
-        # Insert row
+        
         cursor.execute("""
             INSERT INTO memories (
                 project_id, type, content, tags, reasoning, alternatives, 
@@ -168,7 +165,6 @@ def prune_db(db_path: str, project_id: str, days: int, confidence: float, execut
         print(f"Error: Database file does not exist at '{db_path}'")
         return False
         
-    # Get distinct project IDs if not specified
     projects = []
     if not project_id:
         try:
@@ -180,7 +176,7 @@ def prune_db(db_path: str, project_id: str, days: int, confidence: float, execut
         except Exception:
             pass
         if not projects:
-            projects = ["MCP Proj"] # Default fallback
+            projects = ["MCP Proj"]
     else:
         projects = [project_id]
         
@@ -199,18 +195,15 @@ def main():
     parser = argparse.ArgumentParser(description="MCP Codebase Memory Database CLI Tool")
     subparsers = parser.add_subparsers(dest="command", required=True, help="Command to run")
     
-    # Export Parser
     export_parser = subparsers.add_parser("export", help="Export SQLite memories to a YAML file")
     export_parser.add_argument("--db", default=DEFAULT_DB_PATH, help="Path to local SQLite DB")
     export_parser.add_argument("--output", default=DEFAULT_YAML_PATH, help="Path to output YAML file")
     
-    # Import Parser
     import_parser = subparsers.add_parser("import", help="Import YAML memories into SQLite DB")
     import_parser.add_argument("--db", default=DEFAULT_DB_PATH, help="Path to local SQLite DB")
     import_parser.add_argument("--input", default=DEFAULT_YAML_PATH, help="Path to input YAML file")
     import_parser.add_argument("--merge", action="store_true", help="Merge with existing database instead of rebuilding")
     
-    # Prune Parser
     prune_parser = subparsers.add_parser("prune", help="Prune (delete) old, low-confidence memories")
     prune_parser.add_argument("--db", default=DEFAULT_DB_PATH, help="Path to local SQLite DB")
     prune_parser.add_argument("--project", default=None, help="Project ID to prune (defaults to all)")
@@ -220,7 +213,6 @@ def main():
     
     args = parser.parse_args()
     
-    # Force DB_PATH env variable so memory_server imports use the parameter passed
     os.environ["DB_PATH"] = args.db
     
     if args.command == "export":

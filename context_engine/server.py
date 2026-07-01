@@ -16,20 +16,17 @@ from dotenv import load_dotenv
 # Load variables
 load_dotenv()
 
-# Add root directory to python path for local imports
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from context_engine.engine import retrieve_context, optimize_context, generate_response, estimate_tokens
 from mcp_servers.memory_server import DB_PATH, get_api_embedding, find_duplicate, init_db, calculate_staleness
 from mcp_servers.discovery_server import init_discovery_db
 
-# Initialize database schemas
 init_db()
 init_discovery_db()
 
 app = FastAPI(title="my-agent-mem Context Engine & Dashboard Backend")
 
-# Enable CORS for frontend dashboard communication
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -43,7 +40,6 @@ def get_db_connection():
     conn.row_factory = sqlite3.Row
     return conn
 
-# --- REQUEST SCHEMAS ---
 
 class MemoryCreate(BaseModel):
     project_id: str
@@ -64,7 +60,6 @@ class QueryRequest(BaseModel):
 class DiscoverRequest(BaseModel):
     path: str
 
-# --- BACKEND ENDPOINTS ---
 
 @app.get("/api/projects")
 def get_projects():
@@ -73,7 +68,6 @@ def get_projects():
         conn = get_db_connection()
         cursor = conn.cursor()
         
-        # Merge projects from memories and discovery_cache
         cursor.execute("SELECT DISTINCT project_id FROM memories")
         mem_projects = [r["project_id"] for r in cursor.fetchall()]
         
@@ -83,7 +77,6 @@ def get_projects():
         conn.close()
         
         all_projects = list(set(mem_projects + disc_projects))
-        # Default fallback if empty
         if not all_projects:
             all_projects = ["my-agent-mem-default"]
             
@@ -98,22 +91,19 @@ def get_stats(project_id: str):
         conn = get_db_connection()
         cursor = conn.cursor()
         
-        # 1. Total memories
         cursor.execute("SELECT COUNT(*) FROM memories WHERE project_id = ?", (project_id,))
         total_count = cursor.fetchone()[0]
         
-        # 2. Type distribution
+
         cursor.execute(
             "SELECT type, COUNT(*) as count FROM memories WHERE project_id = ? GROUP BY type",
             (project_id,)
         )
         distribution = {r["type"]: r["count"] for r in cursor.fetchall()}
-        
-        # Ensure all types exist in response
+
         all_types = ["observation", "session_summary", "decision", "mistake", "discovery_note"]
         type_breakdown = {t: distribution.get(t, 0) for t in all_types}
         
-        # 3. Codebase metrics from discovery cache
         cursor.execute("SELECT metadata, last_scanned FROM discovery_cache WHERE project_id = ?", (project_id,))
         disc_row = cursor.fetchone()
         
@@ -123,8 +113,7 @@ def get_stats(project_id: str):
             metadata = json.loads(disc_row["metadata"])
             discovery_summary = metadata.get("summary")
             last_scanned = disc_row["last_scanned"]
-            
-        # 4. Memory Growth Over Time
+
         cursor.execute(
             "SELECT substr(timestamp, 1, 10) as date, COUNT(*) as count "
             "FROM memories WHERE project_id = ? GROUP BY date ORDER BY date ASC",
@@ -132,11 +121,8 @@ def get_stats(project_id: str):
         )
         growth_rows = cursor.fetchall()
         growth_data = [{"date": r["date"], "count": r["count"]} for r in growth_rows]
-        
-        # 5. Token metrics (estimations of total context saved)
-        # Assuming each optimized retrieval saves an average of 1500 tokens
-        # We can fetch the count of memories to derive knowledge savings.
-        tokens_saved = total_count * 1250 # mock metric for "knowledge reuse"
+
+        tokens_saved = total_count * 1250
         
         conn.close()
         
@@ -206,7 +192,6 @@ def create_memory(data: MemoryCreate):
         import datetime
         timestamp = datetime.datetime.now().isoformat()
         
-        # Compile text for embedding
         embed_content = data.content
         if data.type == "decision":
             embed_content = f"Decision: {data.content}\nReasoning: {data.reasoning}\nAlternatives: {data.alternatives}"
@@ -222,7 +207,6 @@ def create_memory(data: MemoryCreate):
         cursor = conn.cursor()
         
         if dup_id:
-            # Update existing
             cursor.execute("""
                 UPDATE memories SET 
                     timestamp = ?, tags = ?, reasoning = ?, alternatives = ?, 
@@ -233,7 +217,6 @@ def create_memory(data: MemoryCreate):
             mem_id = dup_id
             action = "updated"
         else:
-            # Insert new
             cursor.execute("""
                 INSERT INTO memories (
                     project_id, type, content, tags, reasoning, alternatives, 
@@ -293,11 +276,9 @@ def run_discovery(req: DiscoverRequest):
         project_id = os.path.basename(root_path)
         from mcp_servers.discovery_server import scan_repository, save_project_to_cache
         
-        # Scan files
         metadata = scan_repository(root_path)
         save_project_to_cache(project_id, metadata)
         
-        # Save a summary observation card
         conn = get_db_connection()
         cursor = conn.cursor()
         
@@ -345,7 +326,6 @@ def validate_memory(memory_id: int):
         conn = get_db_connection()
         cursor = conn.cursor()
         
-        # Check if memory exists
         cursor.execute("SELECT id FROM memories WHERE id = ?", (memory_id,))
         if not cursor.fetchone():
             conn.close()
@@ -366,20 +346,15 @@ def validate_memory(memory_id: int):
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
-# --- STATIC FILES FOR DASHBOARD ---
-
-# Attempt to mount production dashboard build if it exists
 dashboard_dist = os.path.abspath(os.path.join(os.path.dirname(os.path.dirname(__file__)), "dashboard", "dist"))
 if os.path.exists(dashboard_dist):
     app.mount("/", StaticFiles(directory=dashboard_dist, html=True), name="dashboard")
 
-# --- AUTO LAUNCH CONFIG ---
 
 def launch_browser():
     """Waits for server to start, then opens the dashboard browser window."""
     time.sleep(2)
     url = "http://127.0.0.1:8000"
-    # Fallback to dev server if production static build doesn't exist
     if not os.path.exists(dashboard_dist):
         url = "http://localhost:5173"
     print(f"\n[AUTO-LAUNCH] Opening dashboard in browser: {url}\n")

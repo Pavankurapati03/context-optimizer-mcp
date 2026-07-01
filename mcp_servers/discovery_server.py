@@ -15,7 +15,6 @@ from mcp.server.fastmcp import FastMCP
 # Initialize FastMCP Server
 mcp = FastMCP("module-discovery")
 
-# Database Path (for caching)
 DB_PATH = os.getenv("DB_PATH", "./mcp_memory.db")
 
 def get_db_connection():
@@ -36,10 +35,8 @@ def init_discovery_db():
     conn.commit()
     conn.close()
 
-# Initialize Discovery Table
 init_discovery_db()
 
-# --- FILE PARSERS ---
 
 def analyze_python_file(content: str) -> Dict[str, Any]:
     try:
@@ -106,43 +103,36 @@ def analyze_js_ts_file(content: str) -> Dict[str, Any]:
 
     lines = content.splitlines()
     
-    # Regex matches
     import_regex = re.compile(r'(?:import\s+(?:.*?\s+from\s+)?[\'"]([^\'"]+)[\'"])|(?:require\([\'"]([^\'"]+)[\'"]\))')
     export_regex = re.compile(r'export\s+(?:default\s+)?(?:const|class|function|let|var)?\s*([a-zA-Z0-9_$]+)')
     func_regex = re.compile(r'(?:function\s+([a-zA-Z0-9_$]+)\s*\()|(?:const|let|var)\s+([a-zA-Z0-9_$]+)\s*=\s*(?:\([^)]*\)|[a-zA-Z0-9_$]+)\s*=>')
     class_regex = re.compile(r'class\s+([a-zA-Z0-9_$]+)')
     
-    # Express endpoint pattern e.g. app.get('/route', ...), router.post(...)
     endpoint_regex = re.compile(r'(?:app|router|server)\.(get|post|put|delete|patch|options|use)\s*\(\s*[\'"]([^\'"]+)[\'"]')
     
     for idx, line in enumerate(lines):
         line_num = idx + 1
         
-        # Imports
         imp_match = import_regex.search(line)
         if imp_match:
             imp = imp_match.group(1) or imp_match.group(2)
             if imp:
                 imports.append(imp)
                 
-        # Exports
         exp_match = export_regex.search(line)
         if exp_match:
             exports.append(exp_match.group(1))
             
-        # Functions
         func_match = func_regex.search(line)
         if func_match:
             func = func_match.group(1) or func_match.group(2)
             if func:
                 functions.append({"name": func, "line": line_num})
-                
-        # Classes
+
         class_match = class_regex.search(line)
         if class_match:
             classes.append({"name": class_match.group(1), "line": line_num})
             
-        # Endpoints
         end_match = endpoint_regex.search(line)
         if end_match:
             endpoints.append({
@@ -151,15 +141,12 @@ def analyze_js_ts_file(content: str) -> Dict[str, Any]:
                 "line": line_num
             })
             
-        # DB queries (SQL keywords or ORM queries)
         if any(kw in line.lower() for kw in ["select ", "insert ", "update ", "delete ", "findone", "findmany", "prisma.", "db.query"]):
             db_queries.append({"line": line_num, "text": line.strip()})
             
-        # Validations and permission checks
         if any(kw in line.lower() for kw in ["validate", "joi", "yup", "zod", "isauthenticated", "isadmin", "checkpermission", "jwt.verify", "req.user"]):
             validations.append({"line": line_num, "text": line.strip()})
             
-        # TODOs
         if "todo" in line.lower() or "fixme" in line.lower():
             todos.append({"line": line_num, "text": line.strip()})
             
@@ -177,12 +164,10 @@ def analyze_js_ts_file(content: str) -> Dict[str, Any]:
 def analyze_sqlite_db(db_path: str) -> Dict[str, Any]:
     """Inspects a SQLite database structure safely in READ-ONLY mode."""
     try:
-        # Strict read-only mode using sqlite3 URI parameter
         db_uri = f"file:{db_path}?mode=ro"
         conn = sqlite3.connect(db_uri, uri=True)
         cursor = conn.cursor()
         
-        # Get all table names
         cursor.execute("SELECT name FROM sqlite_master WHERE type='table'")
         tables = [row[0] for row in cursor.fetchall() if not row[0].startswith("sqlite_")]
         
@@ -206,7 +191,6 @@ def analyze_sqlite_db(db_path: str) -> Dict[str, Any]:
     except Exception as e:
         return {"error": f"Failed to scan SQLite DB: {str(e)}"}
 
-# --- DIRECTORY TRAVERSAL ---
 
 def scan_repository(root_path: str) -> Dict[str, Any]:
     project_metadata = {
@@ -230,7 +214,6 @@ def scan_repository(root_path: str) -> Dict[str, Any]:
     exclude_files = {"package-lock.json", "yarn.lock", "pnpm-lock.yaml"}
     
     for root, dirs, files in os.walk(root_path):
-        # Exclude directories in-place
         dirs[:] = [d for d in dirs if d not in exclude_dirs]
         
         for file in files:
@@ -262,14 +245,12 @@ def scan_repository(root_path: str) -> Dict[str, Any]:
                 project_metadata["files"][rel_path] = analysis
                 project_metadata["summary"]["total_files"] += 1
                 
-                # Accumulate counts
                 project_metadata["summary"]["todos_count"] += len(analysis.get("todos", []))
                 project_metadata["summary"]["endpoints_count"] += len(analysis.get("endpoints", []))
                 project_metadata["summary"]["db_queries_count"] += len(analysis.get("db_queries", []))
                 
     return project_metadata
 
-# --- CACHE HELPERS ---
 
 def load_cached_project(project_id: str) -> Optional[Dict[str, Any]]:
     conn = get_db_connection()
@@ -292,7 +273,6 @@ def save_project_to_cache(project_id: str, metadata: Dict[str, Any]):
     conn.commit()
     conn.close()
 
-# --- MCP TOOLS ---
 
 @mcp.tool()
 def discover_repo(root_path: str) -> str:
@@ -300,7 +280,6 @@ def discover_repo(root_path: str) -> str:
     Scans a local repository directory, runs structural analysis, and caches metadata.
     - root_path: Absolute path to the repository root
     """
-    # Normalize paths
     root_path = os.path.abspath(root_path)
     if not os.path.exists(root_path):
         return f"Error: Path '{root_path}' does not exist."
@@ -442,7 +421,6 @@ def trace_flow(entry_point: str) -> str:
     if not os.path.exists(entry_point):
         return f"Error: Entry point file '{entry_point}' does not exist."
         
-    # Determine project root path by climbing directories until package.json/requirements.txt or git is found
     root_path = os.path.dirname(entry_point)
     while root_path and root_path != os.path.dirname(root_path):
         if any(os.path.exists(os.path.join(root_path, f)) for f in ["package.json", "requirements.txt", ".git"]):
@@ -452,14 +430,13 @@ def trace_flow(entry_point: str) -> str:
     project_id = os.path.basename(root_path)
     metadata = load_cached_project(project_id) or scan_repository(root_path)
     
-    # Trace logic based on internal imports
     rel_entry = os.path.relpath(entry_point, root_path).replace("\\", "/")
     
     visited: Set[str] = set()
     flow_lines = []
     
     def dfs(current_file: str, depth: int = 0):
-        if current_file in visited or depth > 4: # limit depth to prevent loops/clutter
+        if current_file in visited or depth > 4:
             return
         visited.add(current_file)
         indent = "  " * depth
@@ -467,15 +444,12 @@ def trace_flow(entry_point: str) -> str:
         file_analysis = metadata.get("files", {}).get(current_file, {})
         flow_lines.append(f"{indent}-> {current_file}")
         
-        # Check imports in this file
         imports = file_analysis.get("imports", [])
         for imp in imports:
-            # Try to resolve imports to internal files
-            # For simplicity, search files whose relative paths end with or match the import string
+
             matched_file = None
             for p in metadata.get("files", {}).keys():
                 base_name = os.path.splitext(os.path.basename(p))[0]
-                # Match e.g. import './components/Login' with 'src/components/Login.jsx'
                 if imp.endswith(base_name) or base_name == os.path.basename(imp):
                     matched_file = p
                     break
@@ -490,7 +464,6 @@ def trace_flow(entry_point: str) -> str:
         "Dependency Import Path:"
     ] + flow_lines
     
-    # Detect Layer Type
     has_ui = any("react" in str(metadata.get("files", {}).get(f, {}).get("imports", [])).lower() or f.endswith(".jsx") or f.endswith(".tsx") for f in visited)
     has_api = any(len(metadata.get("files", {}).get(f, {}).get("endpoints", [])) > 0 for f in visited)
     has_db = any(len(metadata.get("files", {}).get(f, {}).get("db_queries", [])) > 0 or f.endswith((".db", ".sqlite")) for f in visited)
@@ -518,28 +491,24 @@ def generate_report(module_name: str) -> str:
     summary = metadata["summary"]
     files = metadata.get("files", {})
     
-    # Detect database tables if database was scanned
     db_tables_report = []
     endpoints_report = []
     todos_report = []
     
     for rel_path, analysis in files.items():
-        # Tables
         if "tables" in analysis:
             for tbl, cols in analysis["tables"].items():
                 db_tables_report.append(f"##### Table: `{tbl}`")
-                for c in cols[:5]: # top 5 columns
+                for c in cols[:5]:
                     pk_str = " (PK)" if c['pk'] else ""
                     db_tables_report.append(f"- `{c['name']}`: {c['type']}{pk_str}")
                 if len(cols) > 5:
                     db_tables_report.append(f"- ... and {len(cols) - 5} more columns")
         
-        # Endpoints
         file_eps = analysis.get("endpoints", [])
         for ep in file_eps:
             endpoints_report.append(f"- **{ep['method']}** `{ep['path']}` (in `{rel_path}`) ")
             
-        # TODOs
         file_todos = analysis.get("todos", [])
         for td in file_todos:
             todos_report.append(f"- `{rel_path}:{td['line']}`: {td['text']}")
@@ -575,7 +544,7 @@ def generate_report(module_name: str) -> str:
     if todos_report:
         report += [
             "## Technical Debt & TODOs",
-            "\n".join(todos_report[:10]), # limit to 10
+            "\n".join(todos_report[:10]),
             ""
         ]
         

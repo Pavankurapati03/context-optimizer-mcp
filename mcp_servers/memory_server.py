@@ -14,7 +14,6 @@ from mcp.server.fastmcp import FastMCP
 # Initialize FastMCP Server
 mcp = FastMCP("my-agent-mem")
 
-# Database Path
 DB_PATH = os.getenv("DB_PATH", "./mcp_memory.db")
 
 def get_db_connection():
@@ -25,7 +24,6 @@ def get_db_connection():
 def init_db():
     conn = get_db_connection()
     cursor = conn.cursor()
-    # Create memories table
     cursor.execute("""
     CREATE TABLE IF NOT EXISTS memories (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -44,7 +42,6 @@ def init_db():
         last_validated TEXT
     )
     """)
-    # Check if last_validated column exists (for backward compatibility)
     cursor.execute("PRAGMA table_info(memories)")
     columns = [row[1] for row in cursor.fetchall()]
     if "last_validated" not in columns:
@@ -54,10 +51,8 @@ def init_db():
     conn.commit()
     conn.close()
 
-# Initialize DB on import
 init_db()
 
-# --- EMBEDDING UTILITIES ---
 
 def get_api_embedding(text: str) -> Optional[List[float]]:
     """Generates embedding using Gemini or OpenAI API if configured."""
@@ -91,7 +86,6 @@ def get_api_embedding(text: str) -> Optional[List[float]]:
             
     return None
 
-# --- TF-IDF FALLBACK VECTORIZER ---
 
 def tokenize(text: str) -> List[str]:
     import re
@@ -119,13 +113,10 @@ def run_tfidf_search(query: str, memories: List[Dict[str, Any]]) -> List[Dict[st
         
     query_tokens = tokenize(query)
     if not query_tokens:
-        # If query has no valid tokens, return memories without ranking
         return [{**mem, 'similarity': 0.0} for mem in memories]
         
-    # Build Corpus
     corpus_tokens = [tokenize(mem['content']) for mem in memories]
-    
-    # Document frequency
+
     df = {}
     for tokens in corpus_tokens:
         unique_tokens = set(tokens)
@@ -136,8 +127,7 @@ def run_tfidf_search(query: str, memories: List[Dict[str, Any]]) -> List[Dict[st
     idf = {}
     for token, count in df.items():
         idf[token] = math.log((1 + num_docs) / (1 + count)) + 1.0
-        
-    # Calculate vectors
+
     doc_vectors = []
     for tokens in corpus_tokens:
         doc_tf = compute_tf(tokens)
@@ -145,8 +135,7 @@ def run_tfidf_search(query: str, memories: List[Dict[str, Any]]) -> List[Dict[st
         
     query_tf = compute_tf(query_tokens)
     query_vector = {token: tf_val * idf.get(token, 0.0) for token, tf_val in query_tf.items()}
-    
-    # Cosine Similarity
+
     def get_cosine_sim(v1, v2):
         dot = 0.0
         for token, val in v1.items():
@@ -162,19 +151,16 @@ def run_tfidf_search(query: str, memories: List[Dict[str, Any]]) -> List[Dict[st
     for idx, mem in enumerate(memories):
         sim = get_cosine_sim(query_vector, doc_vectors[idx])
         ranked_memories.append({**mem, 'similarity': round(sim, 4)})
-        
-    # Sort by similarity descending
+
     ranked_memories.sort(key=lambda x: x['similarity'], reverse=True)
     return ranked_memories
 
-# --- DEDUPLICATION ---
 
 def find_duplicate(project_id: str, type_: str, content: str, embedding: Optional[List[float]] = None) -> Optional[int]:
     """Checks if a similar memory exists to prevent duplication (semantic threshold >= 0.85)."""
     conn = get_db_connection()
     cursor = conn.cursor()
-    
-    # 1. Exact match first (fast and offline)
+
     cursor.execute(
         "SELECT id FROM memories WHERE project_id = ? AND type = ? AND content = ?",
         (project_id, type_, content)
@@ -183,8 +169,7 @@ def find_duplicate(project_id: str, type_: str, content: str, embedding: Optiona
     if row:
         conn.close()
         return row['id']
-        
-    # 2. Semantic match if embedding is available
+
     if embedding:
         cursor.execute(
             "SELECT id, embedding FROM memories WHERE project_id = ? AND type = ? AND embedding IS NOT NULL",
@@ -195,7 +180,6 @@ def find_duplicate(project_id: str, type_: str, content: str, embedding: Optiona
             try:
                 stored_emb = json.loads(r['embedding'])
                 if stored_emb and len(stored_emb) == len(embedding):
-                    # compute similarity
                     dot = sum(a*b for a, b in zip(embedding, stored_emb))
                     mag1 = math.sqrt(sum(a*a for a in embedding))
                     mag2 = math.sqrt(sum(b*b for b in stored_emb))
@@ -230,8 +214,6 @@ def calculate_staleness(timestamp: str, last_validated: Optional[str]) -> Dict[s
         "days_since_validation": days,
         "status": status
     }
-
-# --- TOOLS ---
 
 @mcp.tool()
 def mem_write_observation(content: str, project_id: str, tags: str) -> str:
@@ -432,14 +414,11 @@ def mem_search(query: str, project_id: str) -> str:
                 'embedding': json.loads(r['embedding']) if r['embedding'] else None
             })
             
-        # Try semantic search using API embedding if key available
         query_embedding = get_api_embedding(query)
         if query_embedding:
-            # Rank using cosine similarity on API embeddings
             ranked = []
             for mem in memories:
                 if mem['embedding'] and len(mem['embedding']) == len(query_embedding):
-                    # compute similarity
                     v1, v2 = query_embedding, mem['embedding']
                     dot = sum(a*b for a, b in zip(v1, v2))
                     mag1 = math.sqrt(sum(a*a for a in v1))
@@ -450,12 +429,10 @@ def mem_search(query: str, project_id: str) -> str:
                 ranked.append({**mem, 'similarity': round(sim, 4)})
             ranked.sort(key=lambda x: x['similarity'], reverse=True)
         else:
-            # Fallback to local TF-IDF search
             ranked = run_tfidf_search(query, memories)
             
-        # Format results nicely
         output = [f"--- Search Results for '{query}' (Project: {project_id}) ---"]
-        for item in ranked[:5]: # Return top 5
+        for item in ranked[:5]: 
             score_type = "Embedding Sim" if query_embedding else "TF-IDF Sim"
             staleness = calculate_staleness(item['timestamp'], item['last_validated'])
             staleness_str = f" | Status: {staleness['status']} (validated {staleness['days_since_validation']} days ago)"
@@ -563,12 +540,10 @@ def mem_prune(project_id: str, max_days: int = 90, max_confidence: float = 1.0, 
     try:
         conn = get_db_connection()
         cursor = conn.cursor()
-        
-        # Calculate the threshold timestamp
+
         threshold_date = datetime.datetime.now() - datetime.timedelta(days=max_days)
         threshold_iso = threshold_date.isoformat()
-        
-        # Fetch matching records
+
         cursor.execute("""
             SELECT id, type, content, confidence, COALESCE(last_validated, timestamp) as val_time
             FROM memories 
@@ -591,7 +566,6 @@ def mem_prune(project_id: str, max_days: int = 90, max_confidence: float = 1.0, 
             conn.close()
             return "\n".join(details)
             
-        # Execute deletion
         ids_to_delete = [r[0] for r in rows]
         placeholders = ','.join('?' for _ in ids_to_delete)
         cursor.execute(f"DELETE FROM memories WHERE id IN ({placeholders})", ids_to_delete)
@@ -604,7 +578,5 @@ def mem_prune(project_id: str, max_days: int = 90, max_confidence: float = 1.0, 
 
 if __name__ == "__main__":
     import sys
-    # Initialize DB on start
     init_db()
-    # Run server
     mcp.run()

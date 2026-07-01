@@ -4,14 +4,12 @@ import json
 import sqlite3
 from typing import List, Dict, Any
 
-# Ensure project root is in path
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
 from context_engine.engine import estimate_tokens, retrieve_context, optimize_context
 from mcp_servers.memory_server import DB_PATH
 
 SIMULATED_QUERIES = [
-    # Narrow / Specific Codebase Details
     "CORS error on frontend connecting to port 8000",
     "Where is the SQLite DB path configured?",
     "FastAPI app initialization and middleware setup",
@@ -21,7 +19,6 @@ SIMULATED_QUERIES = [
     "Which file defines the custom CLI commands?",
     "How to run unittest for memory and discovery?",
     
-    # Broad / Architectural / Structural Questions
     "Design decisions of SQLite database local storage",
     "Comparison between SQLite and postgres database",
     "Discovery module blueprint AST scanner structure",
@@ -47,7 +44,6 @@ def scan_codebase_tokens(root_dir: str) -> Dict[str, Any]:
     file_details = []
     
     for root, dirs, files in os.walk(root_dir):
-        # Prune excluded directories
         dirs[:] = [d for d in dirs if d not in exclude_dirs]
         
         for file in files:
@@ -69,7 +65,6 @@ def scan_codebase_tokens(root_dir: str) -> Dict[str, Any]:
                             'tokens': estimate_tokens(content)
                         })
                 except Exception:
-                    # Ignore binary or read-protected files
                     continue
                     
     return {
@@ -82,12 +77,10 @@ def scan_codebase_tokens(root_dir: str) -> Dict[str, Any]:
 def run_benchmark():
     root_dir = os.path.dirname(os.path.abspath(__file__))
     
-    # 1. Scan codebase size
     print("Scanning codebase files...")
     codebase_stats = scan_codebase_tokens(root_dir)
     raw_tokens = codebase_stats['total_tokens']
     
-    # 2. Find active project ID
     project_id = "MCP Proj"
     if os.path.exists(DB_PATH):
         try:
@@ -103,7 +96,6 @@ def run_benchmark():
             
     print(f"Benchmarking against project workspace: '{project_id}'")
     
-    # Pricing configs (per 1M input tokens)
     GEMINI_1_5_PRO_COST = 1.25
     OPENAI_GPT4O_COST = 2.50
     
@@ -112,9 +104,7 @@ def run_benchmark():
     total_saved_tokens = 0
     
     for query in SIMULATED_QUERIES:
-        # Retrieve context from engine
         context = retrieve_context(query, project_id)
-        # Optimize context
         optimized = optimize_context(context, max_tokens=3000)
         
         opt_tokens = optimized['token_estimate']
@@ -151,7 +141,6 @@ def run_benchmark():
     avg_saved_pct = total_saved_pct / len(SIMULATED_QUERIES)
     avg_saved_tokens = total_saved_tokens // len(SIMULATED_QUERIES)
     
-    # Financial projections (per 1,000 queries)
     projected_savings_gemini = (total_saved_tokens / len(SIMULATED_QUERIES)) * 1000 / 1_000_000 * GEMINI_1_5_PRO_COST
     projected_savings_openai = (total_saved_tokens / len(SIMULATED_QUERIES)) * 1000 / 1_000_000 * OPENAI_GPT4O_COST
     
@@ -173,12 +162,10 @@ def run_benchmark():
         }
     }
     
-    # Save JSON report
     report_path = os.path.join(root_dir, 'benchmark_report.json')
     with open(report_path, 'w', encoding='utf-8') as f:
         json.dump(report, f, indent=2)
         
-    # Print ASCII Report
     print("\n" + "="*70)
     print("                  MCP CONTEXT OPTIMIZATION BENCHMARK")
     print("="*70)
