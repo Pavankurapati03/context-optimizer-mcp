@@ -1,0 +1,16 @@
+# Python
+__pycache__/
+*.pyc
+venv/
+.venv/
+
+# Databases & Config
+*.db
+.env
+
+# Node/React
+node_modules/
+
+# Ignore other builds, but explicitly preserve dashboard compiled assets
+**/dist/
+!dashboard/dist/

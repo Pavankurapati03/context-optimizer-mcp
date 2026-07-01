@@ -1,0 +1,13 @@
+version: 1
+memories:
+- {project_id: MCP Proj, type: discovery_note, content: 'Scanned codebase workspace.
+    Total files: 10 (5 Python, 4 JS/TS). API Endpoints: 0, DB Queries: 66, TODOs/Technical
+    Debt: 33.', tags: null, reasoning: null, alternatives: null, issue: null, root_cause: null,
+  fix: null, confidence: 1.0, timestamp: '2026-06-16T18:52:55.167338', embedding: null}
+- {project_id: MCP Proj, type: decision, content: Store discovery results in the memories
+    SQLite DB, tags: '', reasoning: 'Keeps project configurations and memory caches
+    unified in a single SQLite file, preventing data fragmentation and allowing the
+    dashboard to read everything from one place.', alternatives: 'JSON file-based
+    config caches (harder to join with SQL query search results, harder to scale).',
+  issue: '', root_cause: '', fix: '', confidence: 1.0, timestamp: '2026-06-16T14:22:57.593430',
+  embedding: null}
