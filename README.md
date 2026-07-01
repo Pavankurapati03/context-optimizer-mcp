@@ -33,8 +33,6 @@ Tested against this codebase (21 source files, **58,808 raw tokens**) across 15 
 | Minimum context reduction | 97.4% |
 | Median context reduction | **99.81%** |
 | Maximum context reduction | 99.9% |
-| Gemini 1.5 Pro savings | **$73.37 per 1,000 queries** |
-| OpenAI GPT-4o savings | **$146.74 per 1,000 queries** |
 
 Run it yourself:
 ```bash
