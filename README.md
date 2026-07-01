@@ -1,4 +1,4 @@
-# CodeMind
+# Context-Optimizer-MCP
 
 ![Python](https://img.shields.io/badge/Python-3.10+-blue?style=flat-square)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.100+-green?style=flat-square)
@@ -20,7 +20,7 @@ Modern AI coding assistants (Claude, Cursor, Copilot) suffer from two compoundin
 - **Context amnesia** — Every new session starts from zero. Architectural decisions, past mistakes, and established patterns must be re-explained each time.
 - **Token waste** — To answer a simple question, the AI blindly reads thousands of lines of source code, burning tokens on irrelevant logic before finding anything useful.
 
-CodeMind solves both.
+Context-Optimizer-MCP solves both.
 
 ---
 
@@ -124,8 +124,8 @@ Local UI for auditing the AI's memory state.
 
 ```bash
 # 1. Clone and install
-git clone https://github.com/your-username/codemind.git
-cd codemind
+git clone https://github.com/your-username/Context-Optimizer-MCP.git
+cd Context-Optimizer-MCP
 pip install -r requirements.txt
 
 # 2. Configure environment (API keys optional)
@@ -153,7 +153,7 @@ Settings → Cursor Settings → Features → MCP → **+ Add New MCP Server**
 | :--- | :--- |
 | Name | `memory-server` |
 | Type | `command` |
-| Command | `python -u "C:/path/to/codemind/mcp_servers/memory_server.py"` |
+| Command | `python -u "C:/path/to/Context-Optimizer-MCP/mcp_servers/memory_server.py"` |
 
 Repeat for `discovery-server` using `discovery_server.py`.
 
@@ -166,11 +166,11 @@ Add to `claude_desktop_config.json`:
   "mcpServers": {
     "codebase-memory": {
       "command": "python",
-      "args": ["C:/path/to/codemind/mcp_servers/memory_server.py"]
+      "args": ["C:/path/to/Context-Optimizer-MCP/mcp_servers/memory_server.py"]
     },
     "codebase-discovery": {
       "command": "python",
-      "args": ["C:/path/to/codemind/mcp_servers/discovery_server.py"]
+      "args": ["C:/path/to/Context-Optimizer-MCP/mcp_servers/discovery_server.py"]
     }
   }
 }
